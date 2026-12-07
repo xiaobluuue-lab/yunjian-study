@@ -1,8 +1,8 @@
-import { types, defaults, difficulties, cleanConfig, cleanCustom, examTypes, examScore, paperTotals, validPoints, hasAnswer, makeReviewPaper, reviewCorrectness, models, fileTypes, fileExtension, maxFiles, maxPoints, maxBatchPoints, maxStudyText, totals, makeDemo, sampleStudy, sampleText, maxFile, maxText, localStudy, localTypeLimit, makeLocalPaper, compareAnswer } from "/bank.js";
-import { materialSections, readMaterial } from "/documents.js";
-import { legacyTime, paperRecord, summarize, withCheck } from "/records.js";
-import { groupedKnowledge, knowledgeBatches, mergeKnowledge } from "/knowledge.js";
-import { storePaper, retrievePaper, removePaper } from "/paper-library.js";
+import { types, defaults, difficulties, cleanConfig, cleanCustom, examTypes, examScore, paperTotals, validPoints, hasAnswer, makeReviewPaper, reviewCorrectness, models, fileTypes, fileExtension, maxFiles, maxPoints, maxBatchPoints, maxStudyText, totals, makeDemo, sampleStudy, sampleText, maxFile, maxText, localStudy, localTypeLimit, makeLocalPaper, compareAnswer } from "./bank.js";
+import { materialSections, readMaterial } from "./documents.js";
+import { legacyTime, paperRecord, summarize, withCheck } from "./records.js";
+import { groupedKnowledge, knowledgeBatches, mergeKnowledge } from "./knowledge.js";
+import { storePaper, retrievePaper, removePaper } from "./paper-library.js";
 const icons = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   key: '<circle cx="8" cy="15.5" r="4.5"/><path d="m11.2 12.3 8-8L21 6l-3 3 1.5 1.5L17 13l-1.5-1.5-2 2"/>',
@@ -32,6 +32,9 @@ const icons = {
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
+const pagesEdition = document.documentElement?.dataset.edition === "pages";
+const localFileExtensions = ["docx", "txt", "md"];
+const acceptedFiles = (pagesEdition ? localFileExtensions : Object.keys(fileTypes)).map(type => "." + type).join(",");
 const view = $("#view");
 const dialog = $("#paper-dialog");
 const paperContent = $("#paper-content");
@@ -106,7 +109,7 @@ function notify(text) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 3100);
 }
 
-const routes = { compose: "组卷工作台", notes: "知识点档案", history: "试卷档案", mistakes: "错题本", analytics: "学习分析", settings: "API 连接" };
+const routes = { compose: "组卷工作台", notes: "知识点档案", history: "试卷档案", mistakes: "错题本", analytics: "学习分析", settings: pagesEdition ? "使用说明" : "API 连接" };
 function route() {
   const value = location.hash.slice(1) || new URLSearchParams(location.search).get("view");
   return Object.hasOwn(routes, value) ? value : "compose";
@@ -282,7 +285,7 @@ function compose() {
         <h1 id="title">组卷工作台</h1>
         <p>导入讲义、整理考点，生成适合你的复习卷。</p>
       </div>
-      <img class="hero-asset hero-motion" src="/study.webp" alt="" fetchpriority="high">
+      <img class="hero-asset hero-motion" src="./study.webp" alt="" fetchpriority="high">
     </section>
     <div class="workspace">
       <div class="studio-stack">
@@ -296,8 +299,8 @@ function compose() {
             <button class="button small plain" type="button" data-action="load-demo">载入线代示例</button>
           </div>
           <div class="source-panel" id="source-panel"></div>
-          <input type="file" id="material-file" accept=".ppt,.pptx,.pdf,.doc,.docx,.txt,.md" multiple hidden>
-          <input type="file" id="outline-file" accept=".ppt,.pptx,.pdf,.doc,.docx,.txt,.md" multiple hidden>
+          <input type="file" id="material-file" accept="${acceptedFiles}" multiple hidden>
+          <input type="file" id="outline-file" accept="${acceptedFiles}" multiple hidden>
           <details class="field-details"${material.outline || material.files.some(file => file.role === "outline") ? " open" : ""}>
             <summary>考纲与考试范围</summary>
             <textarea class="answer-input" id="outline-text" aria-label="考纲描述" maxlength="5500" placeholder="例如：第 1–4 章，重点是特征值和对角化。">${e(material.outline)}</textarea>
@@ -311,7 +314,7 @@ function compose() {
               <option value="focused" ${knowledgeDepth === "focused" ? "selected" : ""}>只看重点</option>
             </select>
           </div>
-          <p class="subtext">长资料会分批提炼，详细整理会增加 API 用量。</p>
+          <p class="subtext">${pagesEdition ? "在浏览器中整理资料，可用内置题库或原文生成练习。" : "长资料会分批提炼，详细整理会增加 API 用量。"}</p>
           <div class="source-actions">
             <div><label for="course" class="label">课程名称</label><input class="answer-input" type="text" id="course" maxlength="64" placeholder="例如：线性代数" value="${e(material.course)}"></div>
             <button class="button primary" type="button" data-action="analyze" id="analyze">${icon("layers")} 提炼考点</button>
@@ -331,7 +334,7 @@ function compose() {
             <fieldset class="control-section">
               <legend>题型与题量</legend>
               <div class="type-grid" id="type-grid"></div><p class="subtext">每题分值可以修改，总分按题量实时计算。</p>
-              <details class="field-details custom-editor">
+              <details class="field-details custom-editor"${pagesEdition ? " hidden" : ""}>
                 <summary>添加自定义题型</summary>
                 <div class="custom-fields">
                   <label class="label">题型名称<input id="custom-name" class="answer-input" maxlength="24" placeholder="例如：案例分析"></label>
@@ -344,11 +347,11 @@ function compose() {
                 <p id="type-error" class="form-error" role="status" hidden></p>
               </details>
             </fieldset>
-            <div class="brief-field">
+            <div class="brief-field"${pagesEdition ? " hidden" : ""}>
               <label class="label" for="paper-brief">告诉 AI 你的出题要求</label>
               <textarea class="answer-input" id="paper-brief" maxlength="1400" placeholder="例如：偏重实际应用，少考背诵。计算题给出完整推导。">${e(config.brief)}</textarea>
             </div>
-            <label class="web-option">
+            <label class="web-option"${pagesEdition ? " hidden" : ""}>
               <span class="web-option-copy">${icon("globe")}<span><strong>联网补充参考资料</strong><small id="web-help">联网检索会增加 DeepSeek API 用量。</small></span></span>
               <input type="checkbox" id="web-enabled">
             </label>
@@ -404,7 +407,8 @@ function renderSource() {
   } else if (material.tab === "text") {
     panel.innerHTML = `<textarea class="answer-input source-text" id="source-text" aria-label="课堂笔记" maxlength="${maxText}" placeholder="粘贴课件文字或课堂笔记。它们可以和上传的文档一起整理。">${e(material.text)}</textarea>`;
   } else {
-    panel.innerHTML = `<button class="drop-zone" type="button" data-action="pick-file">${tile("upload")}<span class="drop-title">拖放或选择多份课程资料</span><span class="drop-hint">PPT/PPTX、PDF、DOC/DOCX、TXT/MD · 每份 20 MB 以内</span></button>
+    const formats = pagesEdition ? "含正文的 DOCX、TXT、MD" : "PPT/PPTX、PDF、DOC/DOCX、TXT/MD";
+    panel.innerHTML = `<button class="drop-zone" type="button" data-action="pick-file">${tile("upload")}<span class="drop-title">拖放或选择多份课程资料</span><span class="drop-hint">${formats} · 每份 20 MB 以内</span></button>
       <div class="file-list">${fileRows("material")}</div>`;
   }
   $("#outline-files").innerHTML = fileRows("outline");
@@ -452,7 +456,12 @@ function attachFiles(files, role = "material") {
   const additions = [];
   const errors = [];
   for (const file of Array.from(files)) {
-    if (!Object.hasOwn(fileTypes, fileExtension(file.name))) {
+    const extension = fileExtension(file.name);
+    if (pagesEdition && !localFileExtensions.includes(extension)) {
+      errors.push("体验版支持 DOCX、TXT 和 MD。可将 " + file.name + " 的正文粘贴到笔记中");
+      continue;
+    }
+    if (!Object.hasOwn(fileTypes, extension)) {
       errors.push(file.name + " 的格式不受支持");
       continue;
     }
@@ -492,7 +501,7 @@ function currentAnalysis(job) {
 async function readSource(entry, job) {
   if (entry.content) return entry.content;
   const extension = fileExtension(entry.name);
-  const localFormat = ["docx", "txt", "md"].includes(extension);
+  const localFormat = localFileExtensions.includes(extension);
   if (localFormat) {
     try {
       const local = await readMaterial(entry.file);
@@ -728,7 +737,7 @@ function updateCompose() {
     : !study ? "先提炼考点，或载入线代示例。"
     : ai ? "组卷将计入 DeepSeek API 用量。"
     : study.mode === "sample" ? "使用内置线代题库，可体验全部题型。"
-    : "当前依据原文生成阅读练习。连接 DeepSeek 可使用全部题型。";
+    : pagesEdition ? "依据原文生成本地阅读练习。" : "当前依据原文生成阅读练习。连接 DeepSeek 可使用全部题型。";
   const title = latest?.title || (study ? study.course + " · 练习卷" : "线性代数 · 期末复习卷");
   const info = latest ? paperTotals(latest) : { count, points };
   $("#mini").innerHTML = `<h3>${e(title)}</h3>
@@ -1449,11 +1458,33 @@ function applyConnection(value) {
 }
 
 async function refreshConnection() {
+  if (pagesEdition) {
+    $("#connection-title").textContent = "使用说明";
+    $("#connection-label").textContent = "GitHub Pages";
+    $("#connection-mode").textContent = "本地体验";
+    return;
+  }
   try { applyConnection(await requestApi("/api/connection", { method: "GET" })); }
   catch { applyConnection({ available: false, connected: false }); }
 }
 
 function settingsPage() {
+  if (pagesEdition) {
+    view.innerHTML = pageIntro("使用说明", "云笺 GitHub Pages 体验版") + `
+      <div class="settings-layout">
+        <section class="card connection-guide" aria-label="体验版使用方法">
+          ${renderHead("在浏览器中组卷", "用讲义文字或内置题库开始练习。", "book", "sky")}
+          <ol>
+            <li>在组卷工作台上传含正文的 DOCX、TXT 或 MD，也可以粘贴笔记。</li>
+            <li>载入线代示例可以体验全部标准题型、模拟考试和解析。</li>
+            <li>知识点、试卷和错题保存在当前浏览器。</li>
+          </ol>
+          <p>AI 出题、联网检索和 PDF、PPT 识别需要云笺后端。</p>
+          <a class="subtle-link" href="https://yunjian-study-open.xiaobluuue.chatgpt.site/" target="_blank" rel="noopener noreferrer">打开云笺 AI 版</a>
+        </section>
+      </div>`;
+    return;
+  }
   const status = connectionBusy ? "正在验证…" : !connection.ready ? "正在检查…" : connection.connected ? "已连接" : connection.needsSignIn ? "访客" : "待连接";
   const disabled = connectionBusy || !connection.ready || !connection.available;
   const unavailableMessage = connection.browserConnection ? "本站尚未配置 DeepSeek 连接服务。" : "当前无法检查连接，请重新打开网站后再试。";
