@@ -2,14 +2,14 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { handle } from "../worker/index.js";
 import { files } from "./assets.mjs";
+import { httpsOrigin } from "./https-origin.mjs";
 
 const production = process.argv.includes("--production");
 const port = Number(process.env.PORT || 4173);
 const host = process.env.YUNJIAN_HOST || (production ? "127.0.0.1" : "0.0.0.0");
-const publicOrigin = new URL(process.env.YUNJIAN_ORIGIN || "http://localhost:" + port);
-if (production && (!process.env.YUNJIAN_ORIGIN || publicOrigin.protocol !== "https:" || publicOrigin.href !== publicOrigin.origin + "/")) {
-  throw new Error("YUNJIAN_ORIGIN 必须设置为网站的 HTTPS 地址，且只包含域名和可选端口。");
-}
+const publicOrigin = new URL(production ? httpsOrigin(process.env.YUNJIAN_ORIGIN, "YUNJIAN_ORIGIN") : "http://localhost:" + port);
+const pagesOrigin = production && process.env.YUNJIAN_PAGES_ORIGIN
+  ? httpsOrigin(process.env.YUNJIAN_PAGES_ORIGIN, "YUNJIAN_PAGES_ORIGIN") : undefined;
 if (production && !/^[A-Za-z0-9_-]{43}$/.test(process.env.YUNJIAN_CONNECTION_SECRET ?? "")) {
   throw new Error("请设置 YUNJIAN_CONNECTION_SECRET 为 32 字节随机值的 Base64URL 编码。");
 }
@@ -37,7 +37,7 @@ createServer(async (incoming, outgoing) => {
       const [name, mime] = asset;
       const bytes = head ? null : await readFile(new URL("../public/" + name, import.meta.url));
       return new Response(bytes, { headers: { ...headers, "Content-Type": mime, "Cache-Control": "no-cache" } });
-    }, { browserConnection: true });
+    }, { browserConnection: true, pagesOrigin });
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch {

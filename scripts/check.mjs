@@ -266,6 +266,47 @@ try {
   assert.equal((await browserApi("/api/analyze", { ...browserAnalyze, headers: { ...browserAnalyze.headers, ...browserAuth } })).status, 200);
   const clearBrowser = await browserApi("/api/connection", { method: "DELETE", headers: { Origin: origin, ...browserAuth } });
   assert.match(clearBrowser.headers.get("set-cookie"), /Max-Age=0/);
+
+  const pagesOrigin = "https://course-lab.github.io";
+  const pagesApi = (path, { method = "GET", body, token, cookie, from = pagesOrigin, ...extra } = {}) => {
+    const headers = { Origin: from, ...extra };
+    if (body) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = "Bearer " + token;
+    if (cookie) headers.Cookie = cookie;
+    const request = new Request(origin + path, { method, headers, body: body && JSON.stringify(body) });
+    return handle(request, service, null, { browserConnection: true, pagesOrigin });
+  };
+  const preflight = { method: "OPTIONS", "Access-Control-Request-Method": "POST" };
+  const allowed = await pagesApi("/api/ocr", preflight);
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), pagesOrigin);
+  assert.match(allowed.headers.get("access-control-allow-headers"), /Authorization.*X-Document-Name/);
+  const blocked = await pagesApi("/api/ocr", { ...preflight, from: "https://unrelated.test" });
+  assert.equal(blocked.status, 405);
+  assert.equal(blocked.headers.get("access-control-allow-origin"), null);
+  const pagesInfo = await pagesApi("/api/connection");
+  assert.deepEqual(await pagesInfo.json(), { connected: false, available: true, browserConnection: true });
+  const pagesLink = await pagesApi("/api/connection", { method: "POST", body: { key: fakeKey } });
+  assert.equal(pagesLink.status, 200);
+  assert.equal(pagesLink.headers.get("access-control-allow-origin"), pagesOrigin);
+  assert.equal(pagesLink.headers.get("access-control-allow-credentials"), null);
+  assert.equal(pagesLink.headers.get("set-cookie"), null);
+  const linkData = await pagesLink.json();
+  assert.equal(linkData.connected, true);
+  assert.doesNotMatch(JSON.stringify(linkData), new RegExp(fakeKey));
+  const analysis = { method: "POST", body: analyzeBody };
+  assert.equal((await pagesApi("/api/analyze", analysis)).status, 401);
+  assert.equal((await pagesApi("/api/analyze", { ...analysis, cookie: browserAuth.Cookie })).status, 401);
+  assert.equal((await pagesApi("/api/analyze", { ...analysis, token: linkData.token })).status, 200);
+  assert.equal((await pagesApi("/api/analyze", { ...analysis, token: linkData.token, from: "https://unrelated.test" })).status, 403);
+  assert.equal((await pagesApi("/api/analyze", { ...analysis, token: linkData.token, from: origin })).status, 403);
+  const now = Date.now;
+  try {
+    Date.now = () => now() + (60 * 60 + 1) * 1000;
+    assert.equal((await pagesApi("/api/analyze", { ...analysis, token: linkData.token })).status, 401);
+  } finally {
+    Date.now = now;
+  }
 } finally {
   globalThis.fetch = previousFetch;
 }

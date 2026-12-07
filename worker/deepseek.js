@@ -3,6 +3,7 @@ import { cleanConfig, examTypes, fileExtension, fileTypes, maxFile, maxFiles, ma
 const keyPattern = /^sk-[A-Za-z0-9_-]{12,240}$/;
 const cookieName = "__Host-yunjian-deepseek";
 const cookieMaxAge = 60 * 60 * 24 * 90;
+const pagesSessionMaxAge = 60 * 60;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const routes = {
@@ -13,7 +14,6 @@ const routes = {
   "/api/questions/regenerate": new Set(["POST"]),
 };
 const apiHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { ...apiHeaders, ...headers } });
 const trimText = (value, length) => typeof value === "string" ? value.trim().slice(0, length) : "";
 
 class ApiError extends Error {
@@ -47,16 +47,15 @@ function identityData(user) {
   return encoder.encode("yunjian-deepseek-v1:" + user);
 }
 
-async function seal(key, user, secret) {
+async function seal(key, user, secret, maxAge = cookieMaxAge) {
   const cipher = await encryptionKey(secret);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const payload = encoder.encode(JSON.stringify({ key, expires: Date.now() + cookieMaxAge * 1000 }));
+  const payload = encoder.encode(JSON.stringify({ key, expires: Date.now() + maxAge * 1000 }));
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: identityData(user) }, cipher, payload);
   return base64url(iv) + "." + base64url(new Uint8Array(ciphertext));
 }
 
-async function unseal(request, user, secret) {
-  const value = request.headers.get("cookie")?.split(/;\s*/).find(entry => entry.startsWith(cookieName + "="))?.slice(cookieName.length + 1);
+async function unseal(value, user, secret) {
   if (!value || value.length > 800) return null;
   try {
     const [iv, body, extra] = value.split(".");
@@ -425,37 +424,57 @@ async function regenerateQuestion(key, body) {
   return question;
 }
 
-export async function handleApi(request, env, url, { browserConnection = false } = {}) {
+export async function handleApi(request, env, url, { browserConnection = false, pagesOrigin } = {}) {
+  const origin = request.headers.get("origin");
+  const fromPages = Boolean(browserConnection && pagesOrigin && origin === pagesOrigin && origin !== url.origin);
+  const headers = { ...apiHeaders };
+  if (pagesOrigin) headers.Vary = "Origin";
+  if (fromPages) headers["Access-Control-Allow-Origin"] = pagesOrigin;
+  const json = (body, status = 200, extra = {}) => Response.json(body, { status, headers: { ...headers, ...extra } });
   const methods = Object.hasOwn(routes, url.pathname) && routes[url.pathname];
   if (!methods) return json({ error: "此接口不存在。" }, 404);
+  if (request.method === "OPTIONS" && fromPages && methods.has(request.headers.get("access-control-request-method"))) {
+    return new Response(null, { status: 204, headers: {
+      ...headers,
+      "Access-Control-Allow-Methods": [...methods].join(", "),
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Document-Name",
+      "Access-Control-Max-Age": "600",
+    } });
+  }
   if (!methods.has(request.method)) return json({ error: "请求方式有误。" }, 405, { Allow: [...methods].join(", ") });
   const secret = env.YUNJIAN_CONNECTION_SECRET;
   const available = typeof secret === "string" && /^[A-Za-z0-9_-]{43}$/.test(secret);
-  const user = browserConnection ? "yunjian-browser-session" : request.headers.get("oai-authenticated-user-id");
+  const user = fromPages ? "yunjian-pages:" + pagesOrigin
+    : browserConnection ? "yunjian-browser-session" : request.headers.get("oai-authenticated-user-id");
   if (!user && url.pathname === "/api/connection" && request.method === "GET") {
     return json({ connected: false, available, needsSignIn: true });
   }
   if (!user) return json({ error: "请在云笺网站登录后操作。" }, 401);
-  const origin = request.headers.get("origin");
-  if (request.method !== "GET" && (origin || browserConnection) && origin !== url.origin) {
+  if (request.method !== "GET" && !fromPages && (origin || browserConnection) && origin !== url.origin) {
     return json({ error: "请在云笺页面内操作。" }, 403);
   }
   const connectionMode = browserConnection ? { browserConnection: true } : {};
+  const session = fromPages ? request.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1]
+    : request.headers.get("cookie")?.split(/;\s*/).find(entry => entry.startsWith(cookieName + "="))?.slice(cookieName.length + 1);
   try {
     if (url.pathname === "/api/connection") {
-      if (request.method === "DELETE") return json({ connected: false, available, ...connectionMode }, 200, { "Set-Cookie": cookie("", 0) });
-      if (request.method === "GET") return json({ connected: available && Boolean(await unseal(request, user, secret)), available, ...connectionMode });
+      if (request.method === "DELETE") {
+        const connection = { connected: false, available, ...connectionMode };
+        return fromPages ? json(connection) : json(connection, 200, { "Set-Cookie": cookie("", 0) });
+      }
+      if (request.method === "GET") return json({ connected: available && Boolean(await unseal(session, user, secret)), available, ...connectionMode });
       if (!available) throw new ApiError(503, "站点暂时无法保存连接。");
       const body = await inputJson(request, 1800);
       const key = trimText(body.key, 300);
       if (!keyPattern.test(key)) throw new ApiError(400, "请输入完整的 DeepSeek API Key。");
       const models = await sendDeepSeek(key, "/models", undefined, 12000);
       if (!Array.isArray(models.data)) throw new ApiError(502, "暂时无法验证密钥，请稍后重试。");
-      const encrypted = await seal(key, user, secret);
-      return json({ connected: true, available, ...connectionMode }, 200, { "Set-Cookie": cookie(encrypted) });
+      const connection = { connected: true, available, ...connectionMode };
+      if (fromPages) return json({ ...connection, token: await seal(key, user, secret, pagesSessionMaxAge) });
+      return json(connection, 200, { "Set-Cookie": cookie(await seal(key, user, secret)) });
     }
-    const key = available && await unseal(request, user, secret);
-    if (!key) throw new ApiError(403, "请先在 API 连接页配置 DeepSeek。");
+    const key = available && await unseal(session, user, secret);
+    if (!key) throw new ApiError(fromPages ? 401 : 403, "请在 API 连接页连接 DeepSeek 后重试。");
     if (url.pathname === "/api/ocr") return json(await recognizeDocument(key, request));
     if (url.pathname === "/api/analyze") return json(await analyzeDocument(key, await inputJson(request, 1600000)));
     if (url.pathname === "/api/questions/regenerate") return json({ question: await regenerateQuestion(key, await inputJson(request, 96000)) });

@@ -41,3 +41,13 @@ Node 服务默认监听 `127.0.0.1:4173`。用 HTTPS 反向代理转发到该地
 体验版可以使用内置线代题库，或将 DOCX 正文、TXT、Markdown 和粘贴笔记整理成本地练习。模拟考试、知识点档案、试卷档案和错题本都可在浏览器中使用。AI 组卷、联网和 OCR 需要服务端部署。
 
 `npm run build:pages` 生成 `dist/pages/`。将该目录内的文件发布到 `gh-pages` 分支的根目录。在仓库 **Settings → Pages** 选择 **Deploy from a branch → gh-pages → /(root)** 后保存。默认网址为 `https://xiaobluuue-lab.github.io/yunjian-study/`。
+
+### 为 GitHub Pages 接入云笺后端
+
+用上面的独立部署方式启动 HTTPS 后端，并在启动环境中增加 `YUNJIAN_PAGES_ORIGIN=https://xiaobluuue-lab.github.io`。这是浏览器发出的来源，只填站点地址。前端构建时填入后端的 HTTPS 地址。
+
+```bash
+YUNJIAN_PAGES_API_ORIGIN=https://api.example.com npm run build:pages
+```
+
+将新的 `dist/pages/` 发布到 `gh-pages`。页面会通过后端的 `/api/connection` 验证用户填写的 DeepSeek Key。随后用当前标签页内 1 小时有效的会话令牌调用 `/api/analyze`、`/api/papers`、`/api/ocr` 和 `/api/questions/regenerate`。后端使用该用户的 Key 调用 DeepSeek。仓库和构建产物只需要后端地址。
