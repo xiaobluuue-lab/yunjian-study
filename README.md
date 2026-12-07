@@ -14,10 +14,24 @@
 
 ## DeepSeek 连接
 
-部署环境需要设置服务端 Secret：`YUNJIAN_CONNECTION_SECRET`，内容是 32 字节随机值的 Base64URL 编码。应保留同一密钥以便现有浏览器连接继续有效。接口要求 Sites 注入签入用户 ID。用户在网页的 API 连接页提供自己的 DeepSeek API Key，服务器验证后存为与用户绑定的 AES-GCM 加密 HttpOnly Cookie。解除连接会清除该浏览器的连接。
+用户在网页的 API 连接页提供自己的 DeepSeek API Key。服务端验证后通过 AES-GCM 加密，将连接保存在浏览器的 HttpOnly Cookie 中。Sites 版使用 ChatGPT 登录并绑定当前用户。独立部署版可在浏览器中直接连接。解除连接会清除该浏览器的连接。
 
 连接后，可选择 DeepSeek Flash 或 DeepSeek V4 Pro 提炼考点、组卷和逐题改写。联网时先检索考点关键词，再用搜索摘要和所选考点组卷。答案解析带资料原文出处与联网链接。自定义题型需要 AI 出题，交卷后主观题由用户对照解析复核。线性代数示例使用本地题库。
 
 模拟考试包含倒计时、答题卡、交卷、客观题计分和超时自动交卷。浏览器刷新后可接着答卷。知识点档案支持自建文件夹、移动和删除，档案删除时保留试卷记录和错题。
 
 试卷可按题型设置分值，也可在试卷中调整单题分值。组卷总分按实际题型、题量和单题分值计算。错题本可用筛选范围内的待复习错题组卷。客观题答对和填空题答案与参考答案一致时自动标为已掌握，主观题可以对照解析自评。
+
+## 独立部署
+
+将源码放到装有 Node.js 22 或更新版本的服务器。以下命令假设网站域名是 `study.example.com`。在中国内地公开部署时，通过接入商办理域名 ICP 备案，再配置域名与 HTTPS。
+
+```bash
+export YUNJIAN_ORIGIN=https://study.example.com
+export YUNJIAN_CONNECTION_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('base64url')")"
+npm start
+```
+
+`YUNJIAN_CONNECTION_SECRET` 是服务器用于加密浏览器连接的随机密钥。将生成的值保存在进程管理器的环境变量中，重启时沿用。每个访客在页面中连接自己的 DeepSeek API Key。
+
+Node 服务默认监听 `127.0.0.1:4173`。用 HTTPS 反向代理转发到该地址，保留原始 `Host`，允许至少 20 MB 的请求体，并为 PDF 或课件识别预留至少 200 秒的响应时间。服务器需要能访问 `https://api.deepseek.com`。在新域名上首次打开时，学习记录使用该域名下的浏览器存储。

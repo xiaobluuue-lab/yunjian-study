@@ -89,7 +89,7 @@ let renderPaperState = null;
 let filter = "all";
 let search = "";
 let toastTimer;
-let connection = { ready: false, available: false, connected: false, needsSignIn: false };
+let connection = { ready: false, available: false, connected: false, needsSignIn: false, browserConnection: false };
 let connectionBusy = false;
 let connectionMessage = "";
 let connectionError = false;
@@ -1430,7 +1430,13 @@ async function requestApi(path, { method = "POST", body, file, signal } = {}) {
 }
 
 function applyConnection(value) {
-  connection = { ready: true, available: value.available === true, connected: value.connected === true, needsSignIn: value.needsSignIn === true };
+  connection = {
+    ready: true,
+    available: value.available === true,
+    connected: value.connected === true,
+    needsSignIn: value.needsSignIn === true,
+    browserConnection: value.browserConnection === true,
+  };
   $("#connection-label").textContent = connection.connected ? "DeepSeek 已连接" : connection.needsSignIn ? "登录后连接" : "配置 DeepSeek";
   $("#connection-mode").textContent = connection.connected ? "DeepSeek 已连接" : "本地体验";
   $(".mode").classList.toggle("connected", connection.connected);
@@ -1450,6 +1456,8 @@ async function refreshConnection() {
 function settingsPage() {
   const status = connectionBusy ? "正在验证…" : !connection.ready ? "正在检查…" : connection.connected ? "已连接" : connection.needsSignIn ? "访客" : "待连接";
   const disabled = connectionBusy || !connection.ready || !connection.available;
+  const unavailableMessage = connection.browserConnection ? "本站尚未配置 DeepSeek 连接服务。" : "当前无法检查连接，请重新打开网站后再试。";
+  const privacy = connection.browserConnection ? "连接加密后在当前浏览器最多保留 90 天。随时可断开或更换。" : "连接加密后绑定当前登录账号，在此浏览器最多保留 90 天。随时可断开或更换。";
   view.innerHTML = pageIntro("API 连接", "使用自己的 DeepSeek 账号整理考点、生成试卷和联网查找资料。") + `
     <div class="settings-layout">
       <section class="card connection-card" aria-label="DeepSeek 设置">
@@ -1472,9 +1480,9 @@ function settingsPage() {
             <button class="button primary" type="submit" ${disabled ? "disabled" : ""}>${icon("check")} ${connectionBusy ? "正在处理…" : "验证并连接"}</button>
             ${connection.connected ? `<button class="button plain" type="button" data-action="disconnect-api" ${connectionBusy ? "disabled" : ""}>断开连接</button>` : ""}
           </div>
-          <p id="connection-feedback" class="source-feedback ${connectionError ? "error" : ""}" role="status">${e(connectionMessage || (connection.ready && !connection.available ? "当前无法检查连接，请重新打开网站后再试。" : ""))}</p>
+          <p id="connection-feedback" class="source-feedback ${connectionError ? "error" : ""}" role="status">${e(connectionMessage || (connection.ready && !connection.available ? unavailableMessage : ""))}</p>
         </form>
-        <p class="connection-privacy">连接加密后绑定当前登录账号，在此浏览器最多保留 90 天。随时可断开或更换。</p>`}
+        <p class="connection-privacy">${privacy}</p>`}
       </section>
       <section class="card connection-guide" aria-label="使用说明">
         ${renderHead("连接后怎么用", "继续使用现有组卷工作台。", "layers", "sky")}

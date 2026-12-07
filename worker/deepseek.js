@@ -425,23 +425,26 @@ async function regenerateQuestion(key, body) {
   return question;
 }
 
-export async function handleApi(request, env, url) {
+export async function handleApi(request, env, url, { browserConnection = false } = {}) {
   const methods = Object.hasOwn(routes, url.pathname) && routes[url.pathname];
   if (!methods) return json({ error: "此接口不存在。" }, 404);
   if (!methods.has(request.method)) return json({ error: "请求方式有误。" }, 405, { Allow: [...methods].join(", ") });
   const secret = env.YUNJIAN_CONNECTION_SECRET;
   const available = typeof secret === "string" && /^[A-Za-z0-9_-]{43}$/.test(secret);
-  const user = request.headers.get("oai-authenticated-user-id");
+  const user = browserConnection ? "yunjian-browser-session" : request.headers.get("oai-authenticated-user-id");
   if (!user && url.pathname === "/api/connection" && request.method === "GET") {
     return json({ connected: false, available, needsSignIn: true });
   }
   if (!user) return json({ error: "请在云笺网站登录后操作。" }, 401);
   const origin = request.headers.get("origin");
-  if (request.method !== "GET" && origin && origin !== url.origin) return json({ error: "请在云笺页面内操作。" }, 403);
+  if (request.method !== "GET" && (origin || browserConnection) && origin !== url.origin) {
+    return json({ error: "请在云笺页面内操作。" }, 403);
+  }
+  const connectionMode = browserConnection ? { browserConnection: true } : {};
   try {
     if (url.pathname === "/api/connection") {
-      if (request.method === "DELETE") return json({ connected: false, available }, 200, { "Set-Cookie": cookie("", 0) });
-      if (request.method === "GET") return json({ connected: available && Boolean(await unseal(request, user, secret)), available });
+      if (request.method === "DELETE") return json({ connected: false, available, ...connectionMode }, 200, { "Set-Cookie": cookie("", 0) });
+      if (request.method === "GET") return json({ connected: available && Boolean(await unseal(request, user, secret)), available, ...connectionMode });
       if (!available) throw new ApiError(503, "站点暂时无法保存连接。");
       const body = await inputJson(request, 1800);
       const key = trimText(body.key, 300);
@@ -449,7 +452,7 @@ export async function handleApi(request, env, url) {
       const models = await sendDeepSeek(key, "/models", undefined, 12000);
       if (!Array.isArray(models.data)) throw new ApiError(502, "暂时无法验证密钥，请稍后重试。");
       const encrypted = await seal(key, user, secret);
-      return json({ connected: true, available }, 200, { "Set-Cookie": cookie(encrypted) });
+      return json({ connected: true, available, ...connectionMode }, 200, { "Set-Cookie": cookie(encrypted) });
     }
     const key = available && await unseal(request, user, secret);
     if (!key) throw new ApiError(403, "请先在 API 连接页配置 DeepSeek。");

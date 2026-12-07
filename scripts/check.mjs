@@ -3,6 +3,7 @@ import { cleanConfig, cleanCustom, examScore, compareAnswer, defaults, makeRevie
 import { readMaterial } from "../public/documents.js";
 import { groupedKnowledge, knowledgeBatches, mergeKnowledge } from "../public/knowledge.js";
 import { legacyTime, paperRecord, summarize, withCheck } from "../public/records.js";
+import { handle } from "../worker/index.js";
 import site from "../dist/server/index.js";
 
 assert.deepEqual(totals(defaults.counts), { count: 12, points: 60 });
@@ -245,6 +246,26 @@ try {
   const removed = await api("/api/connection", { method: "DELETE", cookie });
   assert.equal((await removed.json()).connected, false);
   assert.match(removed.headers.get("set-cookie"), /Max-Age=0/);
+
+  const browserApi = (path, options = {}) => handle(new Request(origin + path, options), service, null, { browserConnection: true });
+  const browserStatus = await browserApi("/api/connection");
+  assert.deepEqual(await browserStatus.json(), { connected: false, available: true, browserConnection: true });
+  const browserKey = { method: "POST", body: JSON.stringify({ key: fakeKey }) };
+  assert.equal((await browserApi("/api/connection", browserKey)).status, 403);
+  assert.equal((await browserApi("/api/connection", { ...browserKey, headers: { Origin: "https://unrelated.test", "Content-Type": "application/json" } })).status, 403);
+  const browserConnection = await browserApi("/api/connection", { ...browserKey, headers: { Origin: origin, "Content-Type": "application/json" } });
+  assert.equal(browserConnection.status, 200);
+  assert.deepEqual(await browserConnection.json(), { connected: true, available: true, browserConnection: true });
+  const browserCookie = browserConnection.headers.get("set-cookie");
+  assert.ok(browserCookie.includes("Secure") && browserCookie.includes("HttpOnly") && !browserCookie.includes(fakeKey));
+  const browserAuth = { Cookie: browserCookie.split(";")[0] };
+  assert.equal((await (await browserApi("/api/connection", { headers: browserAuth })).json()).connected, true);
+  assert.equal((await (await browserApi("/api/connection", { headers: { Cookie: cookie } })).json()).connected, false);
+  const browserAnalyze = { method: "POST", body: JSON.stringify(analyzeBody), headers: { Origin: origin, "Content-Type": "application/json" } };
+  assert.equal((await browserApi("/api/analyze", browserAnalyze)).status, 403);
+  assert.equal((await browserApi("/api/analyze", { ...browserAnalyze, headers: { ...browserAnalyze.headers, ...browserAuth } })).status, 200);
+  const clearBrowser = await browserApi("/api/connection", { method: "DELETE", headers: { Origin: origin, ...browserAuth } });
+  assert.match(clearBrowser.headers.get("set-cookie"), /Max-Age=0/);
 } finally {
   globalThis.fetch = previousFetch;
 }
