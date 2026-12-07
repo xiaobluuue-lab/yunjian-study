@@ -33,8 +33,10 @@ const icons = {
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const pagesEdition = document.documentElement?.dataset.edition === "pages";
+const pagesApiOrigin = pagesEdition ? document.documentElement.dataset.apiOrigin || "" : "";
+const pagesPreview = pagesEdition && !pagesApiOrigin;
 const localFileExtensions = ["docx", "txt", "md"];
-const acceptedFiles = (pagesEdition ? localFileExtensions : Object.keys(fileTypes)).map(type => "." + type).join(",");
+const acceptedFiles = (pagesPreview ? localFileExtensions : Object.keys(fileTypes)).map(type => "." + type).join(",");
 const view = $("#view");
 const dialog = $("#paper-dialog");
 const paperContent = $("#paper-content");
@@ -93,6 +95,7 @@ let filter = "all";
 let search = "";
 let toastTimer;
 let connection = { ready: false, available: false, connected: false, needsSignIn: false, browserConnection: false };
+let pagesSession = "";
 let connectionBusy = false;
 let connectionMessage = "";
 let connectionError = false;
@@ -109,7 +112,7 @@ function notify(text) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 3100);
 }
 
-const routes = { compose: "组卷工作台", notes: "知识点档案", history: "试卷档案", mistakes: "错题本", analytics: "学习分析", settings: pagesEdition ? "使用说明" : "API 连接" };
+const routes = { compose: "组卷工作台", notes: "知识点档案", history: "试卷档案", mistakes: "错题本", analytics: "学习分析", settings: pagesPreview ? "使用说明" : "API 连接" };
 function route() {
   const value = location.hash.slice(1) || new URLSearchParams(location.search).get("view");
   return Object.hasOwn(routes, value) ? value : "compose";
@@ -314,7 +317,7 @@ function compose() {
               <option value="focused" ${knowledgeDepth === "focused" ? "selected" : ""}>只看重点</option>
             </select>
           </div>
-          <p class="subtext">${pagesEdition ? "在浏览器中整理资料，可用内置题库或原文生成练习。" : "长资料会分批提炼，详细整理会增加 API 用量。"}</p>
+          <p class="subtext">${pagesPreview ? "在浏览器中整理资料，可用内置题库或原文生成练习。" : "长资料会分批提炼，详细整理会增加 API 用量。"}</p>
           <div class="source-actions">
             <div><label for="course" class="label">课程名称</label><input class="answer-input" type="text" id="course" maxlength="64" placeholder="例如：线性代数" value="${e(material.course)}"></div>
             <button class="button primary" type="button" data-action="analyze" id="analyze">${icon("layers")} 提炼考点</button>
@@ -334,7 +337,7 @@ function compose() {
             <fieldset class="control-section">
               <legend>题型与题量</legend>
               <div class="type-grid" id="type-grid"></div><p class="subtext">每题分值可以修改，总分按题量实时计算。</p>
-              <details class="field-details custom-editor"${pagesEdition ? " hidden" : ""}>
+              <details class="field-details custom-editor"${pagesPreview ? " hidden" : ""}>
                 <summary>添加自定义题型</summary>
                 <div class="custom-fields">
                   <label class="label">题型名称<input id="custom-name" class="answer-input" maxlength="24" placeholder="例如：案例分析"></label>
@@ -347,11 +350,11 @@ function compose() {
                 <p id="type-error" class="form-error" role="status" hidden></p>
               </details>
             </fieldset>
-            <div class="brief-field"${pagesEdition ? " hidden" : ""}>
+            <div class="brief-field"${pagesPreview ? " hidden" : ""}>
               <label class="label" for="paper-brief">告诉 AI 你的出题要求</label>
               <textarea class="answer-input" id="paper-brief" maxlength="1400" placeholder="例如：偏重实际应用，少考背诵。计算题给出完整推导。">${e(config.brief)}</textarea>
             </div>
-            <label class="web-option"${pagesEdition ? " hidden" : ""}>
+            <label class="web-option"${pagesPreview ? " hidden" : ""}>
               <span class="web-option-copy">${icon("globe")}<span><strong>联网补充参考资料</strong><small id="web-help">联网检索会增加 DeepSeek API 用量。</small></span></span>
               <input type="checkbox" id="web-enabled">
             </label>
@@ -407,7 +410,7 @@ function renderSource() {
   } else if (material.tab === "text") {
     panel.innerHTML = `<textarea class="answer-input source-text" id="source-text" aria-label="课堂笔记" maxlength="${maxText}" placeholder="粘贴课件文字或课堂笔记。它们可以和上传的文档一起整理。">${e(material.text)}</textarea>`;
   } else {
-    const formats = pagesEdition ? "含正文的 DOCX、TXT、MD" : "PPT/PPTX、PDF、DOC/DOCX、TXT/MD";
+    const formats = pagesPreview ? "含正文的 DOCX、TXT、MD" : "PPT/PPTX、PDF、DOC/DOCX、TXT/MD";
     panel.innerHTML = `<button class="drop-zone" type="button" data-action="pick-file">${tile("upload")}<span class="drop-title">拖放或选择多份课程资料</span><span class="drop-hint">${formats} · 每份 20 MB 以内</span></button>
       <div class="file-list">${fileRows("material")}</div>`;
   }
@@ -457,7 +460,7 @@ function attachFiles(files, role = "material") {
   const errors = [];
   for (const file of Array.from(files)) {
     const extension = fileExtension(file.name);
-    if (pagesEdition && !localFileExtensions.includes(extension)) {
+    if (pagesPreview && !localFileExtensions.includes(extension)) {
       errors.push("体验版支持 DOCX、TXT 和 MD。可将 " + file.name + " 的正文粘贴到笔记中");
       continue;
     }
@@ -737,7 +740,7 @@ function updateCompose() {
     : !study ? "先提炼考点，或载入线代示例。"
     : ai ? "组卷将计入 DeepSeek API 用量。"
     : study.mode === "sample" ? "使用内置线代题库，可体验全部题型。"
-    : pagesEdition ? "依据原文生成本地阅读练习。" : "当前依据原文生成阅读练习。连接 DeepSeek 可使用全部题型。";
+    : pagesPreview ? "依据原文生成本地阅读练习。" : "当前依据原文生成阅读练习。连接 DeepSeek 可使用全部题型。";
   const title = latest?.title || (study ? study.course + " · 练习卷" : "线性代数 · 期末复习卷");
   const info = latest ? paperTotals(latest) : { count, points };
   $("#mini").innerHTML = `<h3>${e(title)}</h3>
@@ -1418,11 +1421,22 @@ function analyticsPage() {
 }
 
 async function requestApi(path, { method = "POST", body, file, signal } = {}) {
+  const headers = {};
+  if (file) {
+    headers["Content-Type"] = "application/octet-stream";
+    headers["X-Document-Name"] = encodeURIComponent(file.name);
+  } else if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  const session = pagesSession;
+  if (pagesApiOrigin && session) headers.Authorization = "Bearer " + session;
   let response;
   try {
-    response = await fetch(path, {
-      method, signal, cache: "no-store", credentials: "same-origin",
-      ...(file ? { headers: { "Content-Type": "application/octet-stream", "X-Document-Name": encodeURIComponent(file.name) }, body: file } : body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    response = await fetch(pagesApiOrigin + path, {
+      method, signal, headers, cache: "no-store",
+      credentials: pagesApiOrigin ? "omit" : "same-origin",
+      ...(pagesApiOrigin ? { redirect: "error" } : {}),
+      body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
   } catch (error) {
     if (error.name === "AbortError") throw error;
@@ -1431,6 +1445,10 @@ async function requestApi(path, { method = "POST", body, file, signal } = {}) {
   let data;
   try { data = await response.json(); } catch { throw new Error("站点暂时无法完成请求，请刷新后重试。"); }
   if (!response.ok) {
+    if (pagesApiOrigin && session && session === pagesSession && response.status === 401) {
+      pagesSession = "";
+      applyConnection({ available: true, browserConnection: true });
+    }
     const error = new Error(data.error || "请求失败，请稍后重试。");
     error.status = response.status;
     throw error;
@@ -1458,18 +1476,22 @@ function applyConnection(value) {
 }
 
 async function refreshConnection() {
-  if (pagesEdition) {
+  if (pagesPreview) {
     $("#connection-title").textContent = "使用说明";
     $("#connection-label").textContent = "GitHub Pages";
     $("#connection-mode").textContent = "本地体验";
     return;
   }
-  try { applyConnection(await requestApi("/api/connection", { method: "GET" })); }
+  try {
+    const state = await requestApi("/api/connection", { method: "GET" });
+    if (pagesApiOrigin && state.browserConnection !== true) throw new Error("后端连接模式不匹配");
+    applyConnection(state);
+  }
   catch { applyConnection({ available: false, connected: false }); }
 }
 
 function settingsPage() {
-  if (pagesEdition) {
+  if (pagesPreview) {
     view.innerHTML = pageIntro("使用说明", "云笺 GitHub Pages 体验版") + `
       <div class="settings-layout">
         <section class="card connection-guide" aria-label="体验版使用方法">
@@ -1487,8 +1509,10 @@ function settingsPage() {
   }
   const status = connectionBusy ? "正在验证…" : !connection.ready ? "正在检查…" : connection.connected ? "已连接" : connection.needsSignIn ? "访客" : "待连接";
   const disabled = connectionBusy || !connection.ready || !connection.available;
-  const unavailableMessage = connection.browserConnection ? "本站尚未配置 DeepSeek 连接服务。" : "当前无法检查连接，请重新打开网站后再试。";
-  const privacy = connection.browserConnection ? "连接加密后在当前浏览器最多保留 90 天。随时可断开或更换。" : "连接加密后绑定当前登录账号，在此浏览器最多保留 90 天。随时可断开或更换。";
+  const unavailableMessage = pagesApiOrigin ? "暂时无法连接云笺后端，请稍后重试。"
+    : connection.browserConnection ? "本站尚未配置 DeepSeek 连接服务。" : "当前无法检查连接，请重新打开网站后再试。";
+  const privacy = pagesApiOrigin ? "当前标签页连接有效期为 1 小时。刷新页面后可以重新连接。"
+    : connection.browserConnection ? "连接加密后在当前浏览器最多保留 90 天。随时可断开或更换。" : "连接加密后绑定当前登录账号，在此浏览器最多保留 90 天。随时可断开或更换。";
   view.innerHTML = pageIntro("API 连接", "使用自己的 DeepSeek 账号整理考点、生成试卷和联网查找资料。") + `
     <div class="settings-layout">
       <section class="card connection-card" aria-label="DeepSeek 设置">
@@ -1540,6 +1564,10 @@ async function connectDeepSeek() {
   settingsPage();
   try {
     const result = await requestApi("/api/connection", { body: { key } });
+    if (pagesApiOrigin) {
+      if (typeof result.token !== "string" || !result.token) throw new Error("后端尚未启用 GitHub Pages 连接。");
+      pagesSession = result.token;
+    }
     connectionMessage = "已连接。可以回组卷工作台使用 DeepSeek。";
     applyConnection(result);
     notify("DeepSeek 已连接。");
@@ -1559,7 +1587,9 @@ async function disconnectDeepSeek() {
   connectionError = false;
   settingsPage();
   try {
-    const result = await requestApi("/api/connection", { method: "DELETE" });
+    const result = pagesApiOrigin ? { browserConnection: true, available: connection.available }
+      : await requestApi("/api/connection", { method: "DELETE" });
+    pagesSession = "";
     webEnabled = false;
     connectionMessage = "已断开。在组卷工作台仍可使用本地模式。";
     applyConnection(result);
