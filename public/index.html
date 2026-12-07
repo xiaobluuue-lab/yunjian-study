@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f0f5ff">
+  <meta name="description" content="云笺大学课程工作台。课程资料组卷、考点归档、错题复习和个人学习分析。">
+  <title>云笺 · 大学课程组卷</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/icon.png">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"><i></i><i></i></div>
+  <a class="skip" href="#main">跳到主要内容</a>
+  <aside class="sidebar" aria-label="云笺工作空间">
+    <a class="brand" href="#compose" aria-label="云笺首页">
+      <span class="brand-icon" data-icon="brand"></span>
+      <span>云笺<span class="brand-en">YUNJIAN</span></span>
+    </a>
+    <nav class="nav" aria-label="主要导航">
+      <a href="#compose" data-route="compose"><span data-icon="grid"></span><span>组卷工作台</span></a>
+      <a href="#notes" data-route="notes"><span data-icon="layers"></span><span>知识点档案</span></a>
+      <a href="#history" data-route="history"><span data-icon="file"></span><span>试卷档案</span></a>
+      <a href="#mistakes" data-route="mistakes"><span data-icon="book"></span><span>错题本</span></a>
+      <a href="#analytics" data-route="analytics"><span data-icon="chart"></span><span>学习分析</span></a>
+    </nav>
+    <a href="#settings" class="profile"><span class="profile-icon" data-icon="key"></span><span><strong>API 连接</strong><small id="connection-label">DeepSeek</small></span></a>
+  </aside>
+  <div class="surface">
+    <header class="topbar">
+      <div class="header-inner">
+        <div class="breadcrumbs"><span>学习空间</span><span class="crumb-sep">/</span><strong id="breadcrumb">组卷工作台</strong></div>
+        <a class="mode" href="#settings"><i></i><span id="connection-mode">本地体验</span></a>
+      </div>
+    </header>
+    <main id="main" class="shell" tabindex="-1">
+      <div id="view"></div>
+      <noscript>请启用 JavaScript 以使用组卷工作台。</noscript>
+    </main>
+  </div>
+  <dialog id="paper-dialog" aria-labelledby="dialog-title"><div id="paper-content"></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
