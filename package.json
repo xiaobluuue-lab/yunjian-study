@@ -6,6 +6,7 @@
     "dev": "node scripts/server.mjs",
     "start": "node scripts/server.mjs --production",
     "build": "node scripts/build.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
     "check": "node scripts/check.mjs"
   }
 }

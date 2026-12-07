@@ -35,3 +35,9 @@ npm start
 `YUNJIAN_CONNECTION_SECRET` 是服务器用于加密浏览器连接的随机密钥。将生成的值保存在进程管理器的环境变量中，重启时沿用。每个访客在页面中连接自己的 DeepSeek API Key。
 
 Node 服务默认监听 `127.0.0.1:4173`。用 HTTPS 反向代理转发到该地址，保留原始 `Host`，允许至少 20 MB 的请求体，并为 PDF 或课件识别预留至少 200 秒的响应时间。服务器需要能访问 `https://api.deepseek.com`。在新域名上首次打开时，学习记录使用该域名下的浏览器存储。
+
+## GitHub Pages 体验版
+
+体验版可以使用内置线代题库，或将 DOCX 正文、TXT、Markdown 和粘贴笔记整理成本地练习。模拟考试、知识点档案、试卷档案和错题本都可在浏览器中使用。AI 组卷、联网和 OCR 需要服务端部署。
+
+`npm run build:pages` 生成 `dist/pages/`。将该目录内的文件发布到 `gh-pages` 分支的根目录。在仓库 **Settings → Pages** 选择 **Deploy from a branch → gh-pages → /(root)** 后保存。默认网址为 `https://xiaobluuue-lab.github.io/yunjian-study/`。
