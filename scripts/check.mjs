@@ -300,6 +300,21 @@ try {
   assert.equal((await pagesApi("/api/analyze", { ...analysis, token: linkData.token })).status, 200);
   assert.equal((await pagesApi("/api/analyze", { ...analysis, token: linkData.token, from: "https://unrelated.test" })).status, 403);
   assert.equal((await pagesApi("/api/analyze", { ...analysis, token: linkData.token, from: origin })).status, 403);
+
+  const hosted = { ...service, YUNJIAN_PAGES_ORIGIN: pagesOrigin };
+  const hostedSettings = headers => site.fetch(new Request(origin + "/api/connection", { headers }), hosted);
+  const hostedPages = await hostedSettings({ Origin: pagesOrigin, Authorization: "Bearer " + linkData.token });
+  assert.equal(hostedPages.headers.get("access-control-allow-origin"), pagesOrigin);
+  assert.deepEqual(await hostedPages.json(), { connected: true, available: true, browserConnection: true });
+  assert.deepEqual(await (await hostedSettings({})).json(), { connected: false, available: true, needsSignIn: true });
+  const hostedOther = await hostedSettings({ Origin: "https://unrelated.test", Authorization: "Bearer " + linkData.token });
+  assert.equal(hostedOther.headers.get("access-control-allow-origin"), null);
+  assert.equal((await hostedOther.json()).connected, false);
+  const hostedPreflight = await site.fetch(new Request(origin + "/api/papers", {
+    method: "OPTIONS", headers: { Origin: pagesOrigin, "Access-Control-Request-Method": "POST" },
+  }), hosted);
+  assert.equal(hostedPreflight.status, 204);
+  assert.equal(hostedPreflight.headers.get("access-control-allow-origin"), pagesOrigin);
   const now = Date.now;
   try {
     Date.now = () => now() + (60 * 60 + 1) * 1000;

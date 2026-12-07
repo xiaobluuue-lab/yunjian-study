@@ -22,7 +22,7 @@ export default {
       if (!asset) return new Response("页面不存在", { status: 404, headers });
       const bytes = head ? null : Uint8Array.from(atob(asset.bytes), character => character.charCodeAt(0));
       return new Response(bytes, { headers: { ...headers, "Content-Type": asset.mime, "Cache-Control": "no-cache" } });
-    });
+    }, { pagesOrigin: env.YUNJIAN_PAGES_ORIGIN });
   },
 };
 `;

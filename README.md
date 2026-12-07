@@ -44,7 +44,9 @@ Node 服务默认监听 `127.0.0.1:4173`。用 HTTPS 反向代理转发到该地
 
 ### 为 GitHub Pages 接入云笺后端
 
-用上面的独立部署方式启动 HTTPS 后端，并在启动环境中增加 `YUNJIAN_PAGES_ORIGIN=https://xiaobluuue-lab.github.io`。这是浏览器发出的来源，只填站点地址。前端构建时填入后端的 HTTPS 地址。
+当前 GitHub Pages 版可使用云笺托管后端 `https://yunjian-study-open.xiaobluuue.chatgpt.site`。也可以用上面的独立部署方式启动自己的 HTTPS 后端。
+
+在后端运行环境里设置 `YUNJIAN_PAGES_ORIGIN=https://xiaobluuue-lab.github.io`。填浏览器发出的站点来源地址。构建前端时使用后端的 HTTPS 地址。
 
 ```bash
 YUNJIAN_PAGES_API_ORIGIN=https://api.example.com npm run build:pages

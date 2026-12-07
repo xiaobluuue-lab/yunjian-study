@@ -426,7 +426,7 @@ async function regenerateQuestion(key, body) {
 
 export async function handleApi(request, env, url, { browserConnection = false, pagesOrigin } = {}) {
   const origin = request.headers.get("origin");
-  const fromPages = Boolean(browserConnection && pagesOrigin && origin === pagesOrigin && origin !== url.origin);
+  const fromPages = Boolean(pagesOrigin && origin === pagesOrigin && origin !== url.origin);
   const headers = { ...apiHeaders };
   if (pagesOrigin) headers.Vary = "Origin";
   if (fromPages) headers["Access-Control-Allow-Origin"] = pagesOrigin;
@@ -453,7 +453,7 @@ export async function handleApi(request, env, url, { browserConnection = false, 
   if (request.method !== "GET" && !fromPages && (origin || browserConnection) && origin !== url.origin) {
     return json({ error: "请在云笺页面内操作。" }, 403);
   }
-  const connectionMode = browserConnection ? { browserConnection: true } : {};
+  const connectionMode = browserConnection || fromPages ? { browserConnection: true } : {};
   const session = fromPages ? request.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1]
     : request.headers.get("cookie")?.split(/;\s*/).find(entry => entry.startsWith(cookieName + "="))?.slice(cookieName.length + 1);
   try {
